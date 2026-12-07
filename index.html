@@ -64,9 +64,10 @@
     // =====================================================================
     const APP_URL = 'https://script.google.com/macros/s/AKfycbwe4QpnWOD4RQrGL2E4EjT4fKesBY3tMxUIPonlyQKsa3swtZmd6L23vhx0EaoQsK4C/exec';
 
-    // 이 페이지(GitHub)에 보관하는 것: 로그인 토큰, 저장한 아이디 (비밀번호는 보관하지 않음)
+    // 이 페이지(GitHub)에 보관하는 것: 로그인 토큰, 저장한 아이디, 마지막 로그인 방법(비밀번호/패턴)
+    // (비밀번호·패턴 자체는 보관하지 않음)
     const PREFIX = 'simlab_';
-    const KEYS = ['session', 'savedId'];
+    const KEYS = ['session', 'savedId', 'loginMethod'];
     // 우리 Apps Script 화면에서 온 메시지만 받음
     const APP_ORIGIN = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
 
