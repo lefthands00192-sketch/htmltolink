@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
 
   <style>
-    html, body { margin: 0; height: 100%; background: #f3f6f8; overflow: hidden; }
+    html, body { margin: 0; height: 100%; background: #f3f6f8; overflow: hidden; touch-action: manipulation; }
     body {
       /* 노치·홈 막대 영역을 피해서 앱을 놓음 */
       padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
@@ -109,6 +109,8 @@
         set(m.key, m.value);
       } else if (m.type === 'remove' && KEYS.indexOf(m.key) !== -1) {
         del(m.key);
+      } else if (m.type === 'unzoom') {
+        resetZoom(false);
       } else if (m.type === 'nav') {
         // 시뮬레이션을 열면 주소창도 ?sim=ID (공유·뒤로가기용)
         const sim = String(m.sim || '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -121,6 +123,21 @@
         }
       }
     });
+
+    // ----- 확대된 채로 굳은 화면을 원래 크기로 -----
+    // (아이폰은 입력 칸을 누르면 저절로 확대되고, 키보드를 닫아도 그대로 남는 경우가 있음)
+    const viewportMeta = document.querySelector('meta[name="viewport"]');
+    const VIEWPORT_NORMAL = viewportMeta.getAttribute('content');
+    let unzoomTimer = 0;
+    function resetZoom(force) {
+      const vv = window.visualViewport;
+      if (!force && vv && vv.scale <= 1.01) return;   // 확대 안 된 상태면 아무것도 안 함
+      // 잠깐 '최대 1배'로 고정했다가 되돌리면 브라우저가 원래 크기로 돌아옴 (손가락 확대는 다시 가능)
+      viewportMeta.setAttribute('content', VIEWPORT_NORMAL + ', maximum-scale=1');
+      clearTimeout(unzoomTimer);
+      unzoomTimer = setTimeout(function() { viewportMeta.setAttribute('content', VIEWPORT_NORMAL); }, 400);
+    }
+    window.addEventListener('orientationchange', function() { setTimeout(function() { resetZoom(false); }, 300); });
 
     // 휴대폰 뒤로가기 → 실행 화면 닫기
     window.addEventListener('popstate', function() {
