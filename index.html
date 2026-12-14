@@ -116,10 +116,11 @@
         const sim = String(m.sim || '').replace(/[^A-Za-z0-9_-]/g, '');
         if (sim) {
           history.pushState({ sim: sim }, '', '?sim=' + encodeURIComponent(sim));
-        } else if (history.state && history.state.sim) {
-          history.back();
         } else {
+          // 먼저 주소에서 ?sim= 을 지움 → 이 상태에서 새로고침해도 홈이 열림
+          const pushedByUs = !!(history.state && history.state.sim);
           history.replaceState(null, '', location.pathname);
+          if (pushedByUs) { ignorePop = true; history.back(); setTimeout(function() { ignorePop = false; }, 600); }   // 뒤로가기 기록도 정리
         }
       }
     });
@@ -142,7 +143,9 @@
     window.addEventListener('orientationchange', function() { setTimeout(function() { resetZoom(false); }, 300); });
 
     // 휴대폰 뒤로가기 → 실행 화면 닫기
+    let ignorePop = false;
     window.addEventListener('popstate', function() {
+      if (ignorePop) { ignorePop = false; if (location.search) history.replaceState(null, '', location.pathname); return; }
       if (appWin && !(history.state && history.state.sim)) {
         try { appWin.postMessage({ simlab: 1, type: 'close' }, appOrigin); } catch (e) {}
       }
