@@ -62,7 +62,7 @@
     // =====================================================================
     //  ★ 여기만 바꾸세요: Apps Script [배포 > 배포 관리]의 웹앱 URL (…/exec 로 끝나는 주소)
     // =====================================================================
-    const APP_URL = 'https://script.google.com/macros/s/AKfycbwe4QpnWOD4RQrGL2E4EjT4fKesBY3tMxUIPonlyQKsa3swtZmd6L23vhx0EaoQsK4C/exec';
+    const APP_URL = 'https://script.google.com/macros/s/여기에_배포_ID/exec';
 
     // 이 페이지(GitHub)에 보관하는 것: 로그인 토큰, 저장한 아이디, 마지막 로그인 방법(비밀번호/패턴)
     // (비밀번호·패턴 자체는 보관하지 않음)
@@ -110,7 +110,7 @@
       } else if (m.type === 'remove' && KEYS.indexOf(m.key) !== -1) {
         del(m.key);
       } else if (m.type === 'unzoom') {
-        resetZoom(false);
+        resetZoom(!!m.force);
       } else if (m.type === 'nav') {
         // 시뮬레이션을 열면 주소창도 ?sim=ID (공유·뒤로가기용)
         const sim = String(m.sim || '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -129,9 +129,11 @@
     const viewportMeta = document.querySelector('meta[name="viewport"]');
     const VIEWPORT_NORMAL = viewportMeta.getAttribute('content');
     let unzoomTimer = 0;
-    function resetZoom(force) {
+    function resetZoom(force) {   // force: 시뮬레이션에서 나올 때 (확대돼 있으면 꼭 풀기)
       const vv = window.visualViewport;
-      if (!force && vv && vv.scale <= 1.01) return;   // 확대 안 된 상태면 아무것도 안 함
+      // 가로로 살짝 밀려 있는 것도 제자리로
+      if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+      if (vv && vv.scale <= 1.01) return;   // 확대 안 된 상태면 아무것도 안 함 (괜히 화면이 깜빡이지 않게)
       // 잠깐 '최대 1배'로 고정했다가 되돌리면 브라우저가 원래 크기로 돌아옴 (손가락 확대는 다시 가능)
       viewportMeta.setAttribute('content', VIEWPORT_NORMAL + ', maximum-scale=1');
       clearTimeout(unzoomTimer);
