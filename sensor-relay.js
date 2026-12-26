@@ -23,6 +23,8 @@
  *      { simlab:1, type:'cap-msg', msg } 로 돌려줌. 무엇을 할 수 있는지는 { type:'caps' } 로 알려 줌
  *   ④ 이 창이 저절로 아래로 밀려 하얀 부분이 보이지 않게 늘 맨 위에 붙여 둠 (3판에서 추가)
  *   ⑤ 공유하기 · 알림 · 화면 방향 고정 · HTML이 만든 파일을 새 창으로 보기 (4판에서 추가)
+ *   ⑥ 휴대폰 [붙여넣어 바꾸기]: 웹앱 단추 바로 위에 이 창의 투명 단추를 겹쳐 둠 (4판에서 추가)
+ *      → 누른 순간 이 창이 클립보드를 읽어 보냄 (아이폰은 안쪽 화면에서 누른 것을 바깥 창이 쓸 수 없어서)
  *
  *  넣는 방법 (처음 한 번만 — 새 판이 나오면 이 파일만 바꿔 올리면 됨)
  *   1) 이 파일을 GitHub 저장소의 index.html 과 같은 폴더에 올립니다.
@@ -544,6 +546,49 @@
   if (window.visualViewport) window.visualViewport.addEventListener('resize', schedulePin);
   window.addEventListener('orientationchange', function () { setTimeout(pinTop, 400); });
 
+  // ----- ⑥ 휴대폰 [붙여넣어 바꾸기] 투명 단추 -----
+  //  웹앱이 단추의 자리(웹앱 화면 기준)를 알려 주면, 웹앱을 띄운 iframe 위치를 더해 같은 자리에 투명 단추를 둠
+  var spot = null, spotWin = null, spotOrigin = '';
+  function topFrameOf(src) {   // 메시지를 보낸 창이 들어 있는 이 페이지의 iframe
+    var w = src;
+    try { while (w && w.parent && w.parent !== window) w = w.parent; } catch (e) { return null; }
+    var fs = document.getElementsByTagName('iframe');
+    for (var i = 0; i < fs.length; i++) if (fs[i].contentWindow === w) return fs[i];
+    return null;
+  }
+  function spotHide() { if (spot) spot.style.display = 'none'; }
+  function spotShow(src, origin, r) {
+    var vv = window.visualViewport;
+    if (vv && (vv.scale > 1.01 || vv.height < window.innerHeight * 0.8)) { spotHide(); return; }   // 확대·키보드 중에는 쓰지 않음
+    var fr = topFrameOf(src);
+    if (!fr) { spotHide(); return; }
+    var b = fr.getBoundingClientRect();
+    // 웹앱 화면 크기가 이 iframe 크기와 같을 때만 (중간에 다른 틀이 있어 자리가 어긋날 수 있으면 쓰지 않음)
+    if (Math.abs(b.width - r.vw) > 3 || Math.abs(b.height - r.vh) > 3) { spotHide(); return; }
+    if (!spot) {
+      spot = document.createElement('button');
+      spot.type = 'button';
+      spot.setAttribute('aria-label', '붙여넣어 바꾸기');
+      spot.style.cssText = 'position:fixed;z-index:2147483646;margin:0;padding:0;border:0;border-radius:10px;'
+        + 'background:rgba(255,255,255,0.01);-webkit-tap-highlight-color:rgba(0,0,0,0.08);cursor:pointer;touch-action:manipulation';
+      spot.addEventListener('click', function () {
+        var w = spotWin, o = spotOrigin;
+        function back(m) { m.simlab = 1; m.type = 'paste-text'; try { w.postMessage(m, o); } catch (e) {} }
+        if (!navigator.clipboard || !navigator.clipboard.readText) { back({ ok: false }); return; }
+        back({ busy: true });
+        navigator.clipboard.readText().then(function (t) { back({ ok: true, text: String(t || '') }); }, function (e) { back({ ok: false, name: (e && e.name) || '' }); });
+      });
+      document.body.appendChild(spot);
+    }
+    spotWin = src; spotOrigin = origin;
+    spot.style.left = (b.left + fr.clientLeft + r.x) + 'px';
+    spot.style.top = (b.top + fr.clientTop + r.y) + 'px';
+    spot.style.width = r.w + 'px';
+    spot.style.height = r.h + 'px';
+    spot.style.display = 'block';
+  }
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { var vv = window.visualViewport; if (vv.height < window.innerHeight * 0.8) spotHide(); });
+
   // ----- 안쪽에서 온 메시지 -----
   window.addEventListener('message', function (e) {
     var d = e.data;
@@ -562,7 +607,10 @@
       if (d.type === 'sensor-start') { R.lab = { win: e.source, origin: e.origin }; start(); }
       else if (d.type === 'sensor-stop') { R.lab = null; stopIfIdle(); }
       else if (d.type === 'caps') {   // 무엇을 대신 할 수 있는지 알려 줌
-        try { e.source.postMessage({ simlab: 1, type: 'reply', id: d.id, data: { caps: CAP.ops, v: 4 } }, e.origin); } catch (x) {}
+        try { e.source.postMessage({ simlab: 1, type: 'reply', id: d.id, data: { caps: CAP.ops.concat(['paste-spot']), v: 4 } }, e.origin); } catch (x) {}
+      } else if (d.type === 'paste-spot') {
+        var r = d.rect;
+        if (r && isFinite(r.x) && isFinite(r.y) && r.w > 0 && r.h > 0 && r.w < 600 && r.h < 200) spotShow(e.source, e.origin, r); else spotHide();
       } else if (d.type === 'cap' && typeof d.op === 'string') {
         capWin = e.source; capOrigin = e.origin;
         CAP.handle(d.op, d.args, d.rid);
