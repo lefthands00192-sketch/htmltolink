@@ -1,6 +1,6 @@
 /**
  * =====================================================================
- *  HTML 실험실 — 맨 바깥 창(GitHub Pages)용 권한 도우미  sensor-relay.js  (3판)
+ *  HTML 실험실 — 맨 바깥 창(GitHub Pages)용 권한 도우미  sensor-relay.js  (4판)
  * ---------------------------------------------------------------------
  *  왜 필요한가?
  *   · 휴대폰(특히 아이폰)은 '다른 웹 안에 들어간 화면(iframe)'에는
@@ -22,13 +22,14 @@
  *      위치·카메라·마이크·클립보드·진동·화면 켜두기·내려받기를 이 창에서 대신 하고
  *      { simlab:1, type:'cap-msg', msg } 로 돌려줌. 무엇을 할 수 있는지는 { type:'caps' } 로 알려 줌
  *   ④ 이 창이 저절로 아래로 밀려 하얀 부분이 보이지 않게 늘 맨 위에 붙여 둠 (3판에서 추가)
+ *   ⑤ 공유하기 · 알림 · 화면 방향 고정 · HTML이 만든 파일을 새 창으로 보기 (4판에서 추가)
  *
  *  넣는 방법 (처음 한 번만 — 새 판이 나오면 이 파일만 바꿔 올리면 됨)
  *   1) 이 파일을 GitHub 저장소의 index.html 과 같은 폴더에 올립니다.
  *   2) index.html 의 </body> 바로 위에 다음 한 줄을 넣습니다.
  *        <script src="sensor-relay.js" charset="utf-8"></script>
  *   3) index.html 에서 웹앱(script.google.com)을 띄우는 <iframe> 에 다음 속성을 넣습니다.
- *        allow="geolocation *; accelerometer *; gyroscope *; magnetometer *; fullscreen *; camera *; microphone *; screen-wake-lock *; autoplay *; clipboard-read *; clipboard-write *" allowfullscreen
+ *        allow="geolocation *; accelerometer *; gyroscope *; magnetometer *; fullscreen *; camera *; microphone *; screen-wake-lock *; autoplay *; clipboard-read *; clipboard-write *; web-share *" allowfullscreen
  *      (이미 allow 가 있으면 그 안에 위 항목을 ; 로 이어서 추가)
  * =====================================================================
  */
@@ -404,6 +405,69 @@
       return true;
     }
 
+    // ----- 공유하기 · 알림 · 화면 방향 고정 · 만든 파일을 새 창으로 -----
+    function notSup(msg) { var e = new Error(msg); e.name = 'NotSupportedError'; return e; }
+    function shareNow(d) {
+      if (!navigator.share) throw notSup('이 기기는 공유하기를 지원하지 않아요.');
+      d = d || {};
+      var data = {};
+      if (d.title) data.title = String(d.title);
+      if (d.text) data.text = String(d.text);
+      if (d.url) data.url = String(d.url);
+      if (d.files && d.files.length) {
+        var fs = Array.prototype.slice.call(d.files).filter(function (f) { return f instanceof Blob; });
+        if (fs.length && (!navigator.canShare || navigator.canShare({ files: fs }))) data.files = fs;
+      }
+      return navigator.share(data).then(function () { return true; });
+    }
+    function notifyPerm() {
+      if (!('Notification' in window)) return Promise.resolve('unsupported');
+      if (Notification.permission !== 'default') return Promise.resolve(Notification.permission);
+      return new Promise(function (ok) {
+        var p = Notification.requestPermission(function (r) { ok(r); });
+        if (p && p.then) p.then(ok, function () { ok('denied'); });
+      });
+    }
+    function notifyShow(n) {
+      n = n || {};
+      if (!('Notification' in window) || Notification.permission !== 'granted') throw denyErr('알림이 허용되지 않았어요.');
+      var opt = { body: String(n.body || '') };
+      if (n.tag) opt.tag = String(n.tag);
+      if (n.silent) opt.silent = true;
+      if (typeof n.icon === 'string' && /^(https?:|data:image)/.test(n.icon)) opt.icon = n.icon;
+      var x = new Notification(String(n.title || '알림'), opt);
+      x.onclick = function () { try { window.focus(); } catch (e) {} x.close(); };
+      return true;
+    }
+    function orientLock(type) {
+      var so = screen.orientation;
+      if (!so || !so.lock) return Promise.reject(notSup('이 기기는 화면 방향 고정을 지원하지 않아요.'));
+      var de = document.documentElement, req = de.requestFullscreen || de.webkitRequestFullscreen;
+      var inFs = document.fullscreenElement || document.webkitFullscreenElement;
+      var go = (inFs || !req) ? Promise.resolve() : Promise.resolve(req.call(de)).catch(function () {});
+      return go.then(function () { return so.lock(String(type || 'landscape')); }).then(function () { return true; });
+    }
+    // HTML이 만든 파일(blob)을 새 창에서 보기. 웹 페이지처럼 실행될 수 있는 종류는 '안전 상자' 안에서 보여 줌
+    function openBlob(blob, name) {
+      if (!(blob instanceof Blob)) throw new Error('파일이 아니에요.');
+      var type = String(blob.type || '').toLowerCase();
+      var risky = !type || /html|xml|svg|javascript|ecmascript/.test(type);
+      if (/html|xml|svg|text\//.test(type) && type.indexOf('charset') < 0) blob = new Blob([blob], { type: type + ';charset=utf-8' });   // 글자 깨짐 막기
+      var url = URL.createObjectURL(blob), page = url;
+      if (risky) {
+        var wrap = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+          + '<title>' + String(name || '파일').replace(/[<>&"]/g, '') + '</title><style>html,body,iframe{margin:0;width:100%;height:100%;border:0;display:block}</style></head>'
+          + '<body><iframe sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-pointer-lock" src="' + url + '"></iframe></body></html>';
+        page = URL.createObjectURL(new Blob([wrap], { type: 'text/html' }));
+      }
+      var w = null;
+      try { w = window.open(page, '_blank'); } catch (e) {}
+      if (!w) { download(blob, name); return 'download'; }
+      try { w.opener = null; } catch (e) {}
+      setTimeout(function () { URL.revokeObjectURL(url); if (page !== url) URL.revokeObjectURL(page); }, 120000);
+      return 'open';
+    }
+
     function stopAll() {
       Object.keys(geoWatch).forEach(geoClear);
       Object.keys(media).forEach(stopMedia);
@@ -441,12 +505,19 @@
         case 'clip-write': return answer(rid, function () { return clipWrite(a.text); });
         case 'clip-read': return answer(rid, function () { return clipRead(a); });
         case 'download': return answer(rid, function () { return download(a.blob, a.name); });
+        case 'share': return answer(rid, function () { return shareNow(a.share); });
+        case 'notify-perm': return answer(rid, function () { return notifyPerm(); });
+        case 'notify': return answer(rid, function () { return notifyShow(a.note); });
+        case 'orient-lock': return answer(rid, function () { return orientLock(a.orient); });
+        case 'orient-unlock': try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} return answer(rid, true);
+        case 'open-blob': return answer(rid, function () { return openBlob(a.blob, a.name); });
         case 'stop-all': stopAll(); return answer(rid, true);
       }
       answer(rid, Promise.reject(new Error('모르는 요청이에요.')));
     }
     return { handle: handle, stopAll: stopAll,
-      ops: ['geo-get', 'geo-watch', 'geo-clear', 'media', 'media-stop', 'ack', 'vibrate', 'wake', 'wake-release', 'clip-write', 'clip-read', 'download', 'stop-all'] };
+      ops: ['geo-get', 'geo-watch', 'geo-clear', 'media', 'media-stop', 'ack', 'vibrate', 'wake', 'wake-release', 'clip-write', 'clip-read', 'download',
+            'share', 'notify-perm', 'notify', 'orient-lock', 'orient-unlock', 'open-blob', 'stop-all'] };
   }
 
   // ----- ③ 권한 도우미: 웹앱 화면의 부탁을 이 창(맨 바깥)에서 처리 -----
@@ -491,7 +562,7 @@
       if (d.type === 'sensor-start') { R.lab = { win: e.source, origin: e.origin }; start(); }
       else if (d.type === 'sensor-stop') { R.lab = null; stopIfIdle(); }
       else if (d.type === 'caps') {   // 무엇을 대신 할 수 있는지 알려 줌
-        try { e.source.postMessage({ simlab: 1, type: 'reply', id: d.id, data: { caps: CAP.ops, v: 3 } }, e.origin); } catch (x) {}
+        try { e.source.postMessage({ simlab: 1, type: 'reply', id: d.id, data: { caps: CAP.ops, v: 4 } }, e.origin); } catch (x) {}
       } else if (d.type === 'cap' && typeof d.op === 'string') {
         capWin = e.source; capOrigin = e.origin;
         CAP.handle(d.op, d.args, d.rid);
